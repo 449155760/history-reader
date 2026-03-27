@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中国共产党简史图谱 - 知识学习词典风格</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        /* ================= 核心重构样式 ================= */
+        body {
+            margin: 0; padding: 0; min-width: 1200px;
+            font-family: "Microsoft YaHei", sans-serif;
+            background-color: #f4f6f9;
+        }
+
+        a { text-decoration: none; }
+
+        /* 1. 沉浸式主题背景 */
+        .page_wrap {
+            overflow: auto;
+            min-height: 100vh;
+            padding-bottom: 50px;
+            background-image: url('//p5.img.cctvpic.com/photoAlbum/templet/common/DEPA1503888704749608/dyw_1027_bg.png');
+            background-repeat: no-repeat;
+            background-position: top center;
+            background-size: 100% auto;
+            background-color: #fff1ac;
+        }
+
+        /* 2. 页面主容器，调整了上边距让卡片居中更美观 */
+        .dyw1027new-container_1200 { width: 1200px; margin: 0 auto; padding-top: 60px;}
+
+        /* 3. 图谱卡片容器 (红棕色发光阴影) */
+        .dyw1027new-card {
+            width: 1100px;
+            margin: 0 auto;
+            background-color: #fff;
+            border-radius: 14px;
+            box-shadow: 0px 6px 6px 1px rgba(126, 50, 22, 0.4);
+            padding: 20px;
+            position: relative;
+        }
+
+        #graph-container { width: 100%; height: 700px; }
+
+        /* 图表顶部的标题装饰 */
+        .card-title {
+            text-align: center; color: #d71515; font-size: 24px; font-weight: bold;
+            margin-bottom: 10px; padding-bottom: 10px; border-bottom: 2px dashed #f5c6c6;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="page_wrap">
+    <div class="dyw1027new-container_1200">
+
+        <div class="dyw1027new-card">
+            <div class="card-title">《中国共产党简史》脉络图谱</div>
+            <div id="graph-container"></div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    var chartDom = document.getElementById('graph-container');
+    var myChart = echarts.init(chartDom);
+
+    myChart.showLoading();
+
+    // 请求历史图谱数据
+    fetch('/api/graph_history')
+        .then(response => response.json())
+        .then(data => {
+            myChart.hideLoading();
+
+            let categories = [];
+            let categoryMap = {};
+            data.nodes.forEach(node => {
+                if (!categoryMap[node.category]) {
+                    categories.push({name: node.category});
+                    categoryMap[node.category] = true;
+                }
+            });
+
+            var option = {
+                // 配色方案调整，使其更契合党建红黄主题
+                color: ['#d71515', '#ff9900', '#c1272d', '#5470c6', '#91cc75'],
+                tooltip: {
+                    formatter: function (params) {
+                        if (params.dataType === 'node') {
+                            return `<b>${params.data.name}</b><br/>
+                                    <div style="max-width:300px; white-space:normal; line-height:1.5;">
+                                        ${params.data.value || ''}
+                                    </div>`;
+                        } else {
+                            return params.data.value;
+                        }
+                    }
+                },
+                legend: [{
+                    data: categories.map(a => a.name),
+                    textStyle: { color: '#333', fontSize: 14 }
+                }],
+                series: [
+                    {
+                        type: 'graph',
+                        layout: 'force',
+                        data: data.nodes.map(node => {
+                            return {
+                                id: node.id,
+                                name: node.name,
+                                category: node.category,
+                                value: node.value,
+                                symbolSize: node.category === 'Chapter' ? 55 : 35
+                            }
+                        }),
+                        links: data.links,
+                        categories: categories,
+                        roam: true,
+                        label: {
+                            show: true,
+                            position: 'right',
+                            formatter: '{b}'
+                        },
+                        force: {
+                            repulsion: 350,
+                            edgeLength: 120,
+                            gravity: 0.1
+                        },
+                        lineStyle: { color: 'source', curveness: 0.15, width: 1.5 },
+                        emphasis: { focus: 'adjacency', lineStyle: { width: 3 } }
+                    }
+                ]
+            };
+            myChart.setOption(option);
+        })
+        .catch(error => {
+            console.error('获取图谱数据失败:', error);
+            myChart.hideLoading();
+            alert("无法连接到后端接口，请确保 FastAPI 服务已启动！");
+        });
+
+    window.addEventListener('resize', function() {
+        myChart.resize();
+    });
+</script>
+</body>
+</html>

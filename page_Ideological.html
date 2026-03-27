@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统B - 知识图谱可视化</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        body { margin: 0; padding: 0; font-family: "Microsoft YaHei", sans-serif; background-color: #f4f4f4; overflow: hidden; }
+
+        /* 顶部导航栏样式 */
+        #header { height: 60px; background: #c1272d; color: white; line-height: 60px; text-align: center; font-size: 24px; font-weight: bold; box-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+
+        /* 核心布局容器 */
+        #container { display: flex; height: calc(100vh - 60px); }
+        #main { flex: 1; background: #fff; }
+
+        /* 详情侧边栏样式 */
+        #details { width: 350px; background: #fff; border-left: 1px solid #ddd; padding: 20px; overflow-y: auto; box-shadow: -2px 0 10px rgba(0,0,0,0.05); }
+        .detail-title { color: #c1272d; font-size: 20px; border-bottom: 2px solid #c1272d; padding-bottom: 10px; margin-bottom: 15px; }
+        .detail-content { font-size: 14px; line-height: 1.8; color: #333; white-space: pre-wrap; }
+        .tag { display: inline-block; padding: 2px 8px; background: #eee; border-radius: 4px; font-size: 12px; margin-bottom: 10px; color: #666; }
+
+        /* 悬浮提示框样式优化 */
+        .tooltip-box { padding: 10px; line-height: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="header">系统：理论思想知识图谱可视化</div>
+
+<div id="container">
+    <div id="main"></div>
+
+    <div id="details">
+        <div class="detail-title" id="info-title">节点详情</div>
+        <div id="info-tag" class="tag">等待选择...</div>
+        <div class="detail-content" id="info-content">请在左侧点击任何一个圆圈节点，查看详细资料。</div>
+    </div>
+</div>
+
+<script>
+    var chartDom = document.getElementById('main');
+    var myChart = echarts.init(chartDom);
+
+    myChart.showLoading();
+
+    // 请求系统B专属的后端接口
+    fetch('/api/graph_other')
+        .then(response => response.json())
+        .then(data => {
+            myChart.hideLoading();
+
+            if(data.nodes.length === 0) {
+                alert("当前数据库中没有系统B对应的数据，图谱为空！");
+                return;
+            }
+
+            // 动态提取图谱的节点分类
+            let categories = [];
+            let categoryMap = {};
+            data.nodes.forEach(node => {
+                if (!categoryMap[node.category]) {
+                    categories.push({name: node.category});
+                    categoryMap[node.category] = true;
+                }
+            });
+
+            var option = {
+                tooltip: {
+                    trigger: 'item',
+                    formatter: function(params) {
+                        if (params.dataType === 'node') {
+                            return `<div class="tooltip-box"><b>名称:</b> ${params.data.name}<br><b>类型:</b> ${params.data.category}</div>`;
+                        } else {
+                            return params.data.value; // 显示关系类型
+                        }
+                    }
+                },
+                legend: [{
+                    data: categories.map(a => a.name),
+                    orient: 'vertical',
+                    left: 'left',
+                    top: '20'
+                }],
+                series: [{
+                    type: 'graph',
+                    layout: 'force',
+                    data: data.nodes.map(node => {
+                        return {
+                            id: node.id,
+                            name: node.name,
+                            category: node.category,
+                            value: node.value,
+                            symbolSize: node.category === 'Ideology' ? 60 : (node.category === 'Category' ? 45 : 30)
+                        }
+                    }),
+                    links: data.links,
+                    categories: categories,
+                    roam: true,
+                    label: {
+                        show: true,
+                        position: 'right',
+                        fontSize: 12
+                    },
+                    force: {
+                        repulsion: 400,
+                        edgeLength: [50, 150],
+                        gravity: 0.1
+                    },
+                    lineStyle: {
+                        color: 'source',
+                        curveness: 0.2,
+                        width: 1.5
+                    },
+                    emphasis: {
+                        focus: 'adjacency',
+                        lineStyle: { width: 4 }
+                    }
+                }]
+            };
+
+            myChart.setOption(option);
+
+            // --- 核心交互：点击节点更新右侧详情栏 ---
+            myChart.on('click', function (params) {
+                if (params.dataType === 'node') {
+                    document.getElementById('info-title').innerText = params.data.name;
+                    document.getElementById('info-tag').innerText = "类型: " + params.data.category;
+
+                    // 显示后端传过来的 value (即 content 或 summary)
+                    var content = params.data.value || "暂无详细描述";
+                    document.getElementById('info-content').innerText = content;
+                }
+            });
+        })
+        .catch(error => {
+            console.error('获取图谱数据失败:', error);
+            myChart.hideLoading();
+            alert("无法连接到后端接口，请检查网络或后端服务。");
+        });
+
+    // 窗口大小改变时自动调整图表大小
+    window.addEventListener('resize', function() {
+        myChart.resize();
+    });
+</script>
+
+</body>
+</html>
